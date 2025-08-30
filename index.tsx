@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { GoogleGenAI, Type } from "@google/genai";
@@ -50,6 +49,7 @@ interface Headline {
 interface Headlines {
     leftHeadlines: Headline[];
     rightHeadlines: Headline[];
+    centerHeadlines: Headline[];
 }
 
 function safeParseJson<T>(jsonString: string): T {
@@ -75,6 +75,7 @@ const App = () => {
   const [headlines, setHeadlines] = useState<Headlines | null>(null);
   const [latestHeadlines, setLatestHeadlines] = useState<Headline[] | null>(null);
   const [tickerHeadlines, setTickerHeadlines] = useState<Headline[]>([]);
+  const [isFetchingTicker, setIsFetchingTicker] = useState<boolean>(false);
   const [headlinesLoading, setHeadlinesLoading] = useState<boolean>(true);
   const [headlinesError, setHeadlinesError] = useState<string | null>(null);
 
@@ -93,7 +94,7 @@ const App = () => {
       ai.current = new GoogleGenAI({ apiKey: API_KEY });
       fetchHeadlines();
       fetchTickerHeadlines();
-      const tickerInterval = setInterval(fetchTickerHeadlines, 5 * 60 * 1000); // Refresh every 5 minutes
+      const tickerInterval = setInterval(fetchTickerHeadlines, 15 * 60 * 1000); // Refresh every 15 minutes
       
       const loadVoices = () => {
         if ('speechSynthesis' in window) {
@@ -147,11 +148,12 @@ const App = () => {
   }, []);
 
   const fetchTickerHeadlines = async () => {
+    if (isFetchingTicker || !ai.current) return;
+    setIsFetchingTicker(true);
     try {
-        if (!ai.current) return;
         const response = await ai.current.models.generateContent({
             model: "gemini-2.5-flash",
-            contents: "Generate a list of 10 breaking news headlines from major US media outlets from the last 24-48 hours. For each, provide the headline, source, and full URL.",
+            contents: "Generate a list of 10 breaking news headlines from major US media outlets (including sources like CNN, FOX News, NPR, Politico, CBS, Google News, Yahoo News) from the last 24-48 hours. For each, provide the headline, source, and full URL.",
             config: {
                 responseMimeType: "application/json",
                 responseSchema: {
@@ -181,6 +183,8 @@ const App = () => {
         setTickerHeadlines(headlinesWithDefaults);
     } catch (err) {
         console.error("Failed to fetch ticker headlines:", err);
+    } finally {
+        setIsFetchingTicker(false);
     }
   };
 
@@ -190,9 +194,12 @@ const App = () => {
     try {
       if (!ai.current) throw new Error("AI client not initialized.");
 
+      const today = new Date();
+      const formattedDate = today.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
       const response = await ai.current.models.generateContent({
         model: "gemini-2.5-flash",
-        contents: "Generate a list of recent, distinct news headlines from US media. IMPORTANT: The current date is August 28, 2025. All articles must be published within the last 3 months of this date (i.e., from June 2025 to August 2025). Provide 5 headlines typical of left-leaning sources (like CNN, MSNBC) and 5 from right-leaning sources (like FOX News, Daily Wire). For each headline, provide the source, the full URL to the article, an emoji that reflects its political tone, and the publication date. Use moderate emojis (e.g., 😐, 🤔) for center-leaning stories, and more extreme or 'crazy' emojis (e.g., 🤯, 😡, 🤡) for highly partisan or sensational stories.",
+        contents: `Generate a list of recent, distinct, and highly significant news headlines from US media. IMPORTANT: The current date is ${formattedDate}. All articles must be published within the last month. Focus on major, trending topics that are currently driving the national conversation, including significant political events, major policy changes, or impactful national incidents. Provide 4 headlines from left-leaning sources (like CNN, MSNBC, NPR), 4 from right-leaning sources (like FOX News, Daily Wire), and 4 from center/mainstream sources (like Politico, CBS, Google News, Yahoo News). For each headline, provide the source, the full URL to the article, an emoji that reflects its tone, and the publication date. Use moderate emojis (e.g., 😐, 🤔) for neutral stories, and more impactful emojis (e.g., 🤯, 😡, 🚨) for highly partisan or urgent stories.`,
         config: {
           responseMimeType: "application/json",
           responseSchema: {
@@ -210,7 +217,7 @@ const App = () => {
                     publishedAt: { type: Type.STRING, description: "The publication date of the article, ideally in ISO format."}
                   }
                 },
-                description: "5 headlines from left-leaning sources with source and emoji."
+                description: "4 headlines from left-leaning sources."
               },
               rightHeadlines: {
                 type: Type.ARRAY,
@@ -224,7 +231,21 @@ const App = () => {
                     publishedAt: { type: Type.STRING, description: "The publication date of the article, ideally in ISO format."}
                   }
                 },
-                description: "5 headlines from right-leaning sources with source and emoji."
+                description: "4 headlines from right-leaning sources."
+              },
+              centerHeadlines: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    headline: { type: Type.STRING },
+                    source: { type: Type.STRING },
+                    url: { type: Type.STRING },
+                    emoji: { type: Type.STRING, description: "A single emoji representing the tone." },
+                    publishedAt: { type: Type.STRING, description: "The publication date of the article, ideally in ISO format."}
+                  }
+                },
+                description: "4 headlines from center/mainstream sources."
               },
             },
           },
@@ -234,7 +255,7 @@ const App = () => {
       const responseText = response.text.trim();
       const parsedJson = JSON.parse(responseText) as Headlines;
       
-      const allHeadlines = [...parsedJson.leftHeadlines, ...parsedJson.rightHeadlines];
+      const allHeadlines = [...parsedJson.leftHeadlines, ...parsedJson.rightHeadlines, ...parsedJson.centerHeadlines];
       allHeadlines.sort((a, b) => {
           try {
               return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
@@ -249,6 +270,7 @@ const App = () => {
       const latestHeadlinesSet = new Set(latest.map(h => h.headline));
       const remainingLeft = parsedJson.leftHeadlines.filter(h => !latestHeadlinesSet.has(h.headline));
       const remainingRight = parsedJson.rightHeadlines.filter(h => !latestHeadlinesSet.has(h.headline));
+      const remainingCenter = parsedJson.centerHeadlines.filter(h => !latestHeadlinesSet.has(h.headline));
 
       const sortHeadlines = (headlines: Headline[]) => {
           return headlines.sort((a, b) => {
@@ -262,7 +284,8 @@ const App = () => {
 
       setHeadlines({
           leftHeadlines: sortHeadlines(remainingLeft),
-          rightHeadlines: sortHeadlines(remainingRight)
+          rightHeadlines: sortHeadlines(remainingRight),
+          centerHeadlines: sortHeadlines(remainingCenter)
       });
 
     } catch (err) {
@@ -564,6 +587,25 @@ const App = () => {
                     <ul>
                         {headlines?.leftHeadlines.map((item, index) => (
                             <li key={`left-${index}`}>
+                                <button className="headline-button" onClick={() => getAnalysis(item)}>
+                                    <span className="headline-emoji">{item.emoji}</span>
+                                    <div className="headline-content">
+                                        <span className="headline-text">{item.headline}</span>
+                                        <div className="headline-meta">
+                                            <span className="headline-source">{item.source}</span>
+                                            <span className="headline-date">{new Date(item.publishedAt).toLocaleDateString()}</span>
+                                        </div>
+                                    </div>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+                <div className="headlines-column">
+                    <h2>Center/Mainstream</h2>
+                    <ul>
+                        {headlines?.centerHeadlines.map((item, index) => (
+                            <li key={`center-${index}`}>
                                 <button className="headline-button" onClick={() => getAnalysis(item)}>
                                     <span className="headline-emoji">{item.emoji}</span>
                                     <div className="headline-content">

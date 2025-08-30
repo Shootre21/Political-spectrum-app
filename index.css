@@ -188,9 +188,9 @@ header p {
     width: 100%;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
     .headlines-container {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(3, 1fr);
     }
 }
 
@@ -202,6 +202,10 @@ header p {
 .headlines-column:first-child h2 {
     color: var(--left-wing-header);
     border-bottom: 2px solid var(--left-wing-border);
+}
+.headlines-column:nth-child(2) h2 {
+    color: var(--neutral-header);
+    border-bottom: 2px solid var(--neutral-border);
 }
 .headlines-column:last-child h2 {
     color: var(--right-wing-header);
