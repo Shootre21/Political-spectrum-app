@@ -8,13 +8,35 @@ This contains everything you need to run your app locally.
 
 View your app in AI Studio: https://ai.studio/apps/drive/1kDSaX2bB9l_saFpFD2SHmJRSWuxT-Ydq
 
-## Run Locally
+## Run locally (PowerShell)
 
-**Prerequisites:**  Node.js
+**Prerequisites:** Node.js + npm available on your PATH.
 
+### Option 1: one command (recommended)
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+The included PowerShell script validates required commands, installs dependencies, optionally writes your API key, and starts the Vite dev server.
+
+```powershell
+# from repo root
+./run-local.ps1
+```
+
+If you want the script to create/update `.env.local` for you:
+
+```powershell
+./run-local.ps1 -ApiKey "your_gemini_api_key"
+```
+
+If dependencies are already installed:
+
+```powershell
+./run-local.ps1 -SkipInstall
+```
+
+### Option 2: manual commands
+
+```powershell
+npm install
+# Add GEMINI_API_KEY to .env.local
+npm run dev
+```
